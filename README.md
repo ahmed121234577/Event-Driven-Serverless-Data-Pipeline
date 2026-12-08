@@ -24,45 +24,54 @@ A resilient, decoupled event-driven order ingestion pipeline built in Python (`b
                                           +-------------------+
                                           | DynamoDB: Orders  |
                                           +-------------------+
-Key Engineering Patterns Implemented
-Asynchronous Decoupling (S3 + SQS): Raw payloads are stored in S3 while lightweight event pointers travel over SQS, allowing the producer and consumer to scale and fail independently.
+```
 
-Poison-Pill Isolation (DLQ + RedrivePolicy): Messages that fail schema validation or JSON parsing are left unacknowledged (VisibilityTimeout = 5s). After 2 failed receives, SQS automatically routes them to order-processor-dlq so bad payloads never block healthy traffic.
+## Key Engineering Patterns Implemented
 
-Idempotent Writes (ConditionExpression): DynamoDB PutItem uses attribute_not_exists(OrderId) to safely ignore duplicate SQS deliveries (at-least-once delivery guarantee) without overwriting existing records.
+* **Asynchronous Decoupling (`S3` + `SQS`):** Raw payloads are stored in S3 while lightweight event pointers travel over SQS, allowing the producer and consumer to scale and fail independently.
+* **Poison-Pill Isolation (`DLQ` + `RedrivePolicy`):** Messages that fail schema validation or JSON parsing are left unacknowledged (`VisibilityTimeout = 5s`). After 2 failed receives, SQS automatically routes them to `order-processor-dlq` so bad payloads never block healthy traffic.
+* **Idempotent Writes (`ConditionExpression`):** DynamoDB `PutItem` uses `attribute_not_exists(OrderId)` to safely ignore duplicate SQS deliveries (`at-least-once` delivery guarantee) without overwriting existing records.
+* **Least-Privilege IAM Policy (`iam-consumer-policy.json`):** Restricts the consumer role to `s3:GetObject` on `orders/*`, queue consumption actions on `order-processor-events`, and `dynamodb:PutItem` on `Orders`.
 
-Least-Privilege IAM Policy (iam-consumer-policy.json): Restricts the consumer role to s3:GetObject on orders/*, queue consumption actions on order-processor-events, and dynamodb:PutItem on Orders.
+## Project Structure
 
-Project Structure
-Plaintext
+```text
 order-processor/
 ├── setup_infra.py            # Provisions S3 bucket, SQS queue + DLQ redrive policy, and DynamoDB table
 ├── producer.py               # Uploads JSON orders to S3 and publishes event references to SQS
 ├── consumer.py               # Polls SQS, validates payloads, writes idempotently to DynamoDB
 ├── iam-consumer-policy.json  # Production least-privilege IAM permissions for the consumer
 └── README.md
-Local Setup & Execution
-Start aws-emulator and load environment variables:
+```
 
-Bash
+## Local Setup & Execution
+
+1. Start `aws-emulator` and load environment variables:
+
+```bash
 source ~/emulator-env.sh
-Install dependencies:
+```
 
-Bash
+2. Install dependencies:
+
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install boto3
-Provision local AWS resources:
+```
 
-Bash
+3. Provision local AWS resources:
+
+```bash
 python3 setup_infra.py
-Run the consumer and publish orders:
+```
 
-Bash
+4. Run the consumer and publish orders:
+
+```bash
 # Terminal A
 python3 consumer.py
 
 # Terminal B
 python3 producer.py
-
----
+```
